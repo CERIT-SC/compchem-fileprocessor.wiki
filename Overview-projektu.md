@@ -39,13 +39,13 @@ Prvy endpoint POST berie body napriklad:
 
 workflow je identifikovany 3 atributmi - meno workflow (z konfigurace), id zaznamu (recordId) a sekvencne cislo (oznacuje o kolky workflow pre recordId ide)
 
-jediny dovod preco je nutne mat ulozene informacie o tych workflows a suboroch je pretoze Argo workflows by nam dovolilo najst velmi jednoducho workflows pre dany recordId. Ale bol by velky problem zistit nad akymi subormi dany workflow bezi. Bolo by mozne ako label workflow pridat kazde meno suboru do jedneho label a potom filtrovat podla labelov ale tento pristup je dost neprehladny a ide o nejake like query ktore by mozno prestalo skalovat ak by sme ho takto zneuzili.
+Dovod preco ukladam informacie o workflows a ich suboroch je pretoze argo mi dovoli lahko najst workflow specifickeho mena, ale nedovoli najst workflow pre specificky record a subor. Premyslal som nad implementaciou cez labels workflow, kde by som ako label dal zoznam vsetkych suborov ktore workflow spracovava. Ale argo to prehladava cez nejaky full text search alebo like operator takze som sa obaval, ze tento pristup by neskaloval kedze pri odpovedi na toto query by musel najprv runnut like query na meno podla ID zaznamu a nasledne dalsie like query na labels. 
 
 Druhy endpoint na listovanie workflows pre specificky recordId:
 GET /workflows/{recordId}/list
 Tu je nutne zadat id zaznamu a k tomu sa da hybat po strankach + filtrovat na zaklade stavu workflow.
 
-Spravit to request s filtrami do argo a vracia overview workflows ktore vyhovuju kriteriam.
+Spravi to request s filtrami do argo a vracia overview workflows ktore vyhovuju kriteriam.
 Priklad response:
 ```json
 {
@@ -80,7 +80,8 @@ Priklad response:
 ```
 metadata.continue je informacia o pagingu, je to format ktory pouziva argo workflows
 
-posledny endpoint ktory sluzi na detailny pohlad na workflow
+posledny endpoint ktory sluzi na detailny pohlad na workflow, znovu je to iba query do argo na presne meno a nasledne vramci fileprocessoru su primappovane vsetky subory.
+
 GET /workflows/{workflowName}/detail
 
 priklad odpoveded:
@@ -102,3 +103,95 @@ priklad odpoveded:
 	]
 }
 ```
+
+Tieto dva endpointy by mali sluzit na to aby sme vedeli mat fine grained kontrolu nad workflows pre specifcky zaznam, teda UI by pouzivalo nejaky takyto flow:
+
+1. Zavola invenio rdm endpoint ktory vrati specificky recordId
+2. Endpoint vrati metadata + zoznam suborov
+3. FE ma nejaky komponent kde sa detailne pozrieme na subory, mozno nejaky dialog
+4. Pri otvoreni zavolame invenio rdm endpoint ktory prevola compchem file processor a dostane momentalne beziace workflows pre ten record (pripadne to vieme vyfiltrovat cez status workflow a ponuknut nejaky view kde su rozdelene podla statusu)
+Nasledne su 2 moznosti na design:
+5.a uzivatel klikne na specificky workflow pomocou coho zavolame dalsi fetch ktory vola compchem a ten vola fileprocessor, to nam vrati ake subory su spracovane v tom workflow mozme ich napriklad highlightnut
+5.b opacne od 5.a mozme vyfiltrovat workflows podla mena suboru a zvyraznit tie a tym uzivatelovi ukazeme ktore workflows pracuju nad danym suborom alebo mnozinou suborov
+
+Na strane compchem sa daju pridavat endpointy na flask server na ktorom je to postavene, toto je iba nejaka POC ukazka ako to napriklad ide spravit:
+```python
++    @request_view_args
++    @response_handler()
++    def process_workflow(self):
++        """Process files workflow endpoint.
++
++        Expected JSON payload (optional):
++        {
++            "file_keys": ["file1.pdf", "file2.csv"]  # Optional, process all if not provided
++        }
++        """
++        from flask import current_app
++        from invenio_records_resources.services.errors import PermissionDeniedError
++
++        print("workflow endpoint called", file=sys.stderr)
++        pid_value = resource_requestctx.view_args["pid_value"]
++
++        try:
++            data = resource_requestctx.data or {}
++            file_keys = data.get('file_keys', None)
++
++            if file_keys is not None and not isinstance(file_keys, list):
++                return {
++                    'status': 'error',
++                    'message': 'file_keys must be a list of strings'
++                }, 400
++
++            current_app.logger.info(
++                f"Processing workflow for record {pid_value} "
++                f"with files: {file_keys if file_keys else 'all'}"
++            )
++
++            result = self.service.process_files(
++                identity=g.identity,
++                id_=pid_value,
++                file_keys=file_keys
++            )
++
++            if result['status'] == 'success':
++                status_code = 200
++            elif result['status'] == 'failed':
++                status_code = 400
++            else:  # error
++                status_code = 500
++
++            return result, status_code
++
++        except PermissionDeniedError:
++            return {
++                'status': 'error',
++                'message': 'Permission denied - you do not have access to this record'
++            }, 403
++        except Exception as e:
++            current_app.logger.error(
++                f"Unexpected error processing workflow for record {pid_value}: {str(e)}",
++                exc_info=True
++            )
++            return {
++                'status': 'error',
++                'message': 'Internal server error',
++                'error': str(e) if current_app.debug else 'An error occurred'
++            }, 500
+```
+
+Tymto sposobom planujem pridat vsetky compchem_fileprocessor endpointy aby komunikovalo UI iba s compchem a riesilo autentizaciu a autorizaciu. Potom mozeme zabezpecit compchem_fileprocessor cez API key a jednoducho ho vydat compchemu cim vyriesime a zachovame access control politiku ktora bude nastavena v invenio rdm.
+
+Dalsi bod co sa tyka security je autentizacia workflows do datoveho repozitara, potrebuju stahovat a uploadovat subory. Plan je toto tiez spravit cez compchem pretoze potom bude zachovany access control v compchem. Nutne je ale vymysliet sposob ako by sa workflow docasne mohol autentizovat ako nejaky specificky uzivatel. Navrhol som predbezne na to nieco taketo:
+![workflow_context_lifecycle](https://github.com/user-attachments/assets/3716ae00-81f9-46cd-a75b-accd5539d103)
+
+workflow context je objekt ktory identifikuje uzivatela a workflow, bolo by mozne pouzit napriklad RSA kluce. Pri zacati workflow: compchem posle fileprocessoru ziadost kde je nejake user id a ziadost o workflow. Fileprocessor vygeneruje key pair posle public key naspat compchemu ktory si ho ulozi do nejakej tabulky kde bude mat user_id, workflow_name, public_key a mozno nejaky upper limit platnosti (validUntil). Pri citani suborov potom workflow posle fileprocessoru request ktory dohlada private key k danemu workflow podpise request na citanie suboru a posle ho do compchem kde sa overi podpis ktorym fileprocessor podpisal workflow_name a user_id cim by sa malo zarucit autenticita ziadosti o stiahnutie/zapis suboru.
+
+Po skonceni workflow bude na konci step ktory definujeme ako workflowtemplate a jednoducho zavola do fileprocessoru ktory poziada o zneplatnenie paru klucov.
+
+Jeden security risk ktory ma napada je mozno nejaky spoofing initial registracie, ktory by sa mohol stat ak by bola spoofed odpoved ktoru fileprocessor da pri registracii cim by compchem zaregistroval pre workflow nejaky cudzi public key. To by ale asi nemal byt problem ak bude mat compchem a compchem fileprocessor medzi sebou nejaky API kluc napriklad.
+
+Dalsi security risk moze byt mozno vydavanie sa za workflow a tym si registrovat kluce do fileprocessoru, nie som si uplne isty tymto ako by sa to dalo zneuzit, ale je to asi jednoduche vyriesit tym, ze pri starte workflow tiez dostane nejaky secret ktory bude zdielat s fileprocessorom a ten musi pouzit na API cally.
+
+
+
+
