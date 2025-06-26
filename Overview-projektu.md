@@ -37,6 +37,10 @@ Prvy endpoint POST berie body napriklad:
 * Volanie zlyha s 500 pokial nie je mozne najst ziadnu konfiguraciu na spracovanie mimetype
 * Volanie vrati 201 ak existuje pre dany mimetype mapping na workflow. Pri tomto volanie sa zaregistruje zaznam o workflow a ake subory bude spracovavat do databaze
 
+Ukazka toho ako vramci argo potom vyzera tento workflow:
+![image](https://github.com/user-attachments/assets/2616ed8d-c401-4f69-a2cf-50364ba97f6b)
+
+
 workflow je identifikovany 3 atributmi - meno workflow (z konfigurace), id zaznamu (recordId) a sekvencne cislo (oznacuje o kolky workflow pre recordId ide)
 
 Dovod preco ukladam informacie o workflows a ich suboroch je pretoze argo mi dovoli lahko najst workflow specifickeho mena, ale nedovoli najst workflow pre specificky record a subor. Premyslal som nad implementaciou cez labels workflow, kde by som ako label dal zoznam vsetkych suborov ktore workflow spracovava. Ale argo to prehladava cez nejaky full text search alebo like operator takze som sa obaval, ze tento pristup by neskaloval kedze pri odpovedi na toto query by musel najprv runnut like query na meno podla ID zaznamu a nasledne dalsie like query na labels. 
@@ -192,6 +196,9 @@ Jeden security risk ktory ma napada je mozno nejaky spoofing initial registracie
 
 Dalsi security risk moze byt mozno vydavanie sa za workflow a tym si registrovat kluce do fileprocessoru, nie som si uplne isty tymto ako by sa to dalo zneuzit, ale je to asi jednoduche vyriesit tym, ze pri starte workflow tiez dostane nejaky secret ktory bude zdielat s fileprocessorom a ten musi pouzit na API cally.
 
+Dalsie body ktory este niesu vyriesene:
+1. Streamovanie logo z workflows na UI - FE uz bude mat z endpointov vsetko info o tom ako najst logy, ale chyba nejake zabezpecenie SSE endpointu z ktoreho sa budu dat z argo logy ziskat.
+2. Implementacia endpointov na strane compchemu - je nutne pridat tie volania ktore ma fileprocessor sem aby UI mohlo volat endpointy compchemu a nie fileprocessoru
 
 
 
