@@ -204,5 +204,6 @@ Dalsie body ktory este niesu vyriesene:
 5. Liveness endpoint chyba
 6. Asi bude neskor potreba pridat helm chart
 7. Zabezpecenie argo workflows
-
+8. Pridat CI cez github actions a pridat makefile na zlepsenie dev experience
+9. Pracovat na UI integracii novych endpointov a pridat UI komponenty na kontrolu nad workflows
 
