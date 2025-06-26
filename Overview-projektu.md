@@ -200,5 +200,9 @@ Dalsie body ktory este niesu vyriesene:
 1. Streamovanie logo z workflows na UI - FE uz bude mat z endpointov vsetko info o tom ako najst logy, ale chyba nejake zabezpecenie SSE endpointu z ktoreho sa budu dat z argo logy ziskat.
 2. Implementacia endpointov na strane compchemu - je nutne pridat tie volania ktore ma fileprocessor sem aby UI mohlo volat endpointy compchemu a nie fileprocessoru
 3. Momentalne sa workflows spustaju mechanizmom fire and forget, toto je z toho dovodu ze som chcel zanechat transakcne spravanie a keby spravim BEGIN -> call argo -> COMMIT vznikali by mi stratene workflows ktore niesu vobec zaregistrovane vo fileprocessore pokial by volanie do argo bolo uspesne ale COMMIT nie. Takze momentalne to vyzera tak, ze sa deje BEGIN -> COMMIT -> (async call argo). Toto tie nie je idealne pretoze sa moze stat, ze argo nezoberie workflow ale metadata su zaregistrovane, ale je to mensi problem ako opacna situacia pretoze tu sa da jednoducho zobrazit informacia o tom, ze nebol uspesne spusteny. Bolo by fajn keby sa to deje naprilkad cez transactional outbox - metadata sa vo fileprocessore zapisu a nejaky worker precita workflow outbox a pokusi sa ho submitnut. Nasledne updatuje metadata o tom ci workflow bol uspesne spusteny alebo sa mu to nepodari z nejakeho dovodu napriklad zla definicia a tak dalej.
+4. Validacia workflows sekcie pri starte api serveru, hodilo by sa este pridat validaciu ktora zaruci, ze cluster ma nakonfigurovane CRDs pre templaty
+5. Liveness endpoint chyba
+6. Asi bude neskor potreba pridat helm chart
+7. Zabezpecenie argo workflows
 
 
