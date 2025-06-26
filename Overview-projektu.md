@@ -50,7 +50,7 @@ GET /workflows/{recordId}/list
 Tu je nutne zadat id zaznamu a k tomu sa da hybat po strankach + filtrovat na zaklade stavu workflow.
 
 Spravi to request s filtrami do argo a vracia overview workflows ktore vyhovuju kriteriam.
-Priklad response:
+Priklad odpovede co vracia fileprocessor:
 ```json
 {
 	"items": [
@@ -88,7 +88,7 @@ posledny endpoint ktory sluzi na detailny pohlad na workflow, znovu je to iba qu
 
 GET /workflows/{workflowName}/detail
 
-priklad odpoveded:
+priklad odpovede z fileprocessoru:
 ```json
 {
 	"workflow": {
